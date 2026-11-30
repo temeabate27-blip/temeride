@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="am">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14213d">
+  <meta name="description" content="Ride Meter GPS trip distance and fare calculator.">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <title>Ride Meter | GPS & SMS</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root{--navy:#14213d;--blue:#2563eb}
+    body{background:#f3f6fb;color:#172033}
+    .app-header{background:linear-gradient(120deg,#14213d,#2563eb);color:#fff}
+    .brand-icon{font-size:2rem}
+    .card{border:0;border-radius:1rem;box-shadow:0 5px 20px #15264a12}
+    .meter{background:linear-gradient(135deg,#111827,#263b5b);color:#fff;border-radius:1.2rem}
+    .meter-price{font-size:clamp(2.2rem,8vw,3.3rem);font-weight:800;color:#67e8f9}
+    .stat{background:#ffffff14;border-radius:.8rem;padding:.65rem .3rem}
+    .stat strong{display:block;font-size:1.1rem}
+    .form-label{font-weight:600}
+    .gps-pill{font-size:.82rem}
+    .nav-pills .nav-link{font-weight:600}
+    .history-row{border-bottom:1px solid #edf0f5;padding:.8rem 0}
+    .history-row:last-child{border:0}
+    #mapLink{display:none}
+    @media(min-width:768px){.app-wrap{max-width:900px}}
+  </style>
+</head>
+<body>
+<header class="app-header py-3">
+  <div class="container app-wrap d-flex align-items-center gap-3">
+    <div class="brand-icon">🚕</div>
+    <div><h1 class="h4 mb-0">Ride Meter</h1><div class="small opacity-75">GPS • Fare Calculator • SMS</div></div>
+  </div>
+</header>
+
+<main class="container app-wrap py-3">
+  <ul class="nav nav-pills nav-fill bg-white rounded-4 p-2 shadow-sm mb-3" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#ridePane" type="button">🚘 ጉዞ</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#farePane" type="button">⚙️ ታሪፍ</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#historyPane" type="button">📋 ታሪክ</button></li>
+  </ul>
+
+  <div class="tab-content">
+    <section class="tab-pane fade show active" id="ridePane">
+      <div class="meter p-3 p-md-4 mb-3 text-center">
+        <div class="small text-white-50">ጠቅላላ የጉዞ ክፍያ</div>
+        <div class="meter-price"><span id="totalFare">50.00</span> <small class="fs-5">ብር</small></div>
+        <div class="row g-2 mt-3">
+          <div class="col-4"><div class="stat"><small>ርቀት</small><strong><span id="distance">0.00</span> KM</strong></div></div>
+          <div class="col-4"><div class="stat"><small>ጊዜ</small><strong id="elapsed">00:00</strong></div></div>
+          <div class="col-4"><div class="stat"><small>ሁኔታ</small><strong id="rideState" class="fs-6">ዝግጁ</strong></div></div>
+        </div>
+      </div>
+
+      <div class="card p-3 p-md-4 mb-3">
+        <h2 class="h6 fw-bold text-primary mb-3">📍 መነሻ እና መድረሻ</h2>
+        <label class="form-label" for="pickupName">መነሻ ቦታ</label>
+        <input class="form-control mb-2" id="pickupName" placeholder="ለምሳሌ፡ መገናኛ">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <span class="badge text-bg-warning gps-pill" id="startGpsBadge">መነሻ GPS አልተያዘም</span>
+          <button class="btn btn-sm btn-outline-primary" id="captureStart">የመነሻ GPS ያዝ</button>
+        </div>
+        <label class="form-label" for="dropName">መድረሻ ቦታ</label>
+        <input class="form-control mb-2" id="dropName" placeholder="ለምሳሌ፡ ቦሌ">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <span class="badge text-bg-warning gps-pill" id="endGpsBadge">መድረሻ GPS አልተያዘም</span>
+          <button class="btn btn-sm btn-outline-primary" id="captureEnd">የመድረሻ GPS ያዝ</button>
+        </div>
+        <div class="alert alert-info py-2 small mb-3">GPS ለመጠቀም የስልክ Location ክፈትና የBrowser ፈቃድ ስጥ። በHTTPS ወይም localhost ላይ አስኪድ።</div>
+        <div class="d-grid d-sm-flex gap-2">
+          <button class="btn btn-success flex-fill" id="startRide">▶ ጉዞ ጀምር</button>
+          <button class="btn btn-danger flex-fill" id="stopRide" disabled>⏹ ጉዞ ጨርስ</button>
+        </div>
+        <a id="mapLink" class="btn btn-outline-primary w-100 mt-2" target="_blank" rel="noopener">🗺️ መንገዱን በካርታ ክፈት</a>
+      </div>
+
+      <div class="card p-3 p-md-4 mb-3">
+        <h2 class="h6 fw-bold text-primary mb-3">🧮 ክፍያ እና ተመላሽ</h2>
+        <div class="row g-2">
+          <div class="col-6"><label class="form-label" for="manualKm">ርቀት (KM)</label><input type="number" class="form-control" id="manualKm" min="0" step="0.01" value="0"></div>
+          <div class="col-6"><label class="form-label" for="paidAmount">የተከፈለ (ብር)</label><input type="number" class="form-control" id="paidAmount" min="0" step="0.01" placeholder="0.00"></div>
+        </div>
+        <div class="d-flex justify-content-between mt-3"><span>የሚከፈል</span><strong><span id="fareDue">50.00</span> ብር</strong></div>
+        <div class="d-flex justify-content-between"><span>ተመላሽ</span><strong class="text-success"><span id="changeDue">0.00</span> ብር</strong></div>
+        <hr>
+        <label class="form-label" for="customerPhone">የደንበኛ ስልክ ቁጥር</label>
+        <input type="tel" class="form-control" id="customerPhone" placeholder="09XXXXXXXX">
+        <div class="d-grid d-sm-flex gap-2 mt-2">
+          <button class="btn btn-primary flex-fill" id="sendSms">✉️ SMS ክፈት / ላክ</button>
+          <button class="btn btn-outline-success flex-fill" id="saveRide">💾 ጉዞ አስቀምጥ</button>
+        </div>
+        <p class="text-secondary small mt-2 mb-0">SMS ቁልፉ የስልኩን SMS መተግበሪያ በመልዕክት ይከፍታል፤ Send የሚለውን እርስዎ ይጫኑ።</p>
+      </div>
+    </section>
+
+    <section class="tab-pane fade" id="farePane">
+      <div class="card p-3 p-md-4">
+        <h2 class="h6 fw-bold text-primary">⚙️ የክፍያ ተመን ማስተካከያ</h2>
+        <label class="form-label mt-2" for="baseFare">መነሻ ክፍያ (ብር)</label>
+        <input type="number" class="form-control" id="baseFare" min="0" step="0.01" value="50">
+        <label class="form-label mt-3" for="perKm">በእያንዳንዱ KM የሚከፈል (ብር)</label>
+        <input type="number" class="form-control" id="perKm" min="0" step="0.01" value="20">
+        <label class="form-label mt-3" for="perMinute">በደቂቃ የሚከፈል (ብር)</label>
+        <input type="number" class="form-control" id="perMinute" min="0" step="0.01" value="0">
+        <button class="btn btn-primary mt-3" id="saveRates">ተመኑን አስቀምጥ</button>
+        <div class="form-text">የምሳሌ ተመኖች ናቸው፤ በራስዎ የታሪፍ ደንብ መሠረት ያስተካክሉ።</div>
+      </div>
+    </section>
+
+    <section class="tab-pane fade" id="historyPane">
+      <div class="card p-3 p-md-4">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="h6 fw-bold text-primary mb-0">📋 የጉዞ ታሪክ</h2>
+          <button class="btn btn-sm btn-outline-danger" id="clearHistory">ታሪክ አጥፋ</button>
+        </div>
+        <div id="historyList" class="text-secondary small">ገና የተቀመጠ ጉዞ የለም።</div>
+      </div>
+    </section>
+  </div>
+  <footer class="text-center text-secondary small py-3">Ride Meter • GPS & Fare Calculator</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const state = { running:false, start:null, end:null, watchId:null, last:null, km:0, startedAt:0, timer:null, seconds:0, saved:false };
+  const num = id => Math.max(0, Number($(id).value) || 0);
+  const money = n => (Number(n)||0).toFixed(2);
+  const rates = () => ({base:num('baseFare'), km:num('perKm'), minute:num('perMinute')});
+  const fare = () => { const r=rates(); return r.base + state.km*r.km + (state.seconds/60)*r.minute; };
+
+  function showGps(id, label, pos){
+    $(id).className='badge text-bg-success gps-pill';
+    $(id).textContent=label+' GPS ✓ ('+pos.coords.latitude.toFixed(5)+', '+pos.coords.longitude.toFixed(5)+')';
+  }
+  function getPosition(success){
+    if(!navigator.geolocation){alert('ይህ Browser GPS አይደግፍም።');return;}
+    navigator.geolocation.getCurrentPosition(success, err=>{
+      const msgs={1:'Location ፈቃድ አልተሰጠም።',2:'GPS አይገኝም።',3:'GPS ጊዜ አልፎበታል።'};
+      alert(msgs[err.code]||'GPS ማግኘት አልተቻለም። HTTPS እና Location አረጋግጥ።');
+    },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  }
+  function haversine(a,b){
+    const rad=x=>x*Math.PI/180, R=6371;
+    const dLat=rad(b.latitude-a.latitude),dLon=rad(b.longitude-a.longitude);
+    const x=Math.sin(dLat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dLon/2)**2;
+    return 2*R*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+  }
+  function update(){
+    $('distance').textContent=state.km.toFixed(2);
+    $('totalFare').textContent=money(fare());
+    $('fareDue').textContent=money(fare());
+    $('changeDue').textContent=money(Math.max(0,num('paidAmount')-fare()));
+    $('manualKm').value=state.km.toFixed(2);
+    $('elapsed').textContent=String(Math.floor(state.seconds/60)).padStart(2,'0')+':'+String(state.seconds%60).padStart(2,'0');
+  }
+  function setKmFromManual(){if(!state.running){state.km=num('manualKm');update();}}
+  $('captureStart').addEventListener('click',()=>getPosition(pos=>{state.start=pos;showGps('startGpsBadge','መነሻ',pos);}));
+  $('captureEnd').addEventListener('click',()=>getPosition(pos=>{state.end=pos;showGps('endGpsBadge','መድረሻ',pos);if(state.start){$('mapLink').href=`https://www.google.com/maps/dir/${state.start.coords.latitude},${state.start.coords.longitude}/${pos.coords.latitude},${pos.coords.longitude}`;$('mapLink').style.display='block';}}));
+  $('startRide').addEventListener('click',()=>{
+    if(state.running)return;
+    state.km=0;state.seconds=0;state.last=null;state.end=null;state.saved=false;
+    state.start=null;
+    $('startGpsBadge').className='badge text-bg-warning gps-pill';$('startGpsBadge').textContent='መነሻ GPS በመፈለግ ላይ...';
+    getPosition(pos=>{
+      state.start=pos;state.last=pos;showGps('startGpsBadge','መነሻ',pos);
+      state.running=true;state.startedAt=Date.now();
+      $('rideState').textContent='በጉዞ ላይ';$('startRide').disabled=true;$('stopRide').disabled=false;
+      state.watchId=navigator.geolocation.watchPosition(next=>{
+        if(!state.running)return;
+        const accuracy=next.coords.accuracy||999;
+        if(accuracy>60)return;
+        if(state.last){
+          const segment=haversine(state.last.coords,next.coords);
+          if(segment>0.005 && segment<0.5) state.km+=segment;
+        }
+        state.last=next;update();
+      },err=>console.warn('GPS watch error',err),{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+      state.timer=setInterval(()=>{state.seconds++;update();},1000);
+      update();
+    });
+  });
+  $('stopRide').addEventListener('click',()=>{
+    if(!state.running)return;
+    state.running=false;
+    if(state.watchId!==null)navigator.geolocation.clearWatch(state.watchId);
+    clearInterval(state.timer);state.watchId=null;
+    $('rideState').textContent='ተጠናቋል';$('startRide').disabled=false;$('stopRide').disabled=true;
+    getPosition(pos=>{
+      state.end=pos;showGps('endGpsBadge','መድረሻ',pos);
+      if(state.start){$('mapLink').href=`https://www.google.com/maps/dir/${state.start.coords.latitude},${state.start.coords.longitude}/${pos.coords.latitude},${pos.coords.longitude}`;$('mapLink').style.display='block';}
+    });
+    update();
+  });
+  $('manualKm').addEventListener('input',setKmFromManual);
+  $('paidAmount').addEventListener('input',update);
+  ['baseFare','perKm','perMinute'].forEach(id=>$(id).addEventListener('input',update));
+  $('saveRates').addEventListener('click',()=>{
+    localStorage.setItem('rideRates',JSON.stringify(rates()));
+    alert('የታሪፍ ተመኑ ተቀምጧል።');
+  });
+  $('sendSms').addEventListener('click',()=>{
+    const phone=$('customerPhone').value.trim();
+    if(!phone){alert('እባክዎ የደንበኛውን ስልክ ቁጥር ያስገቡ።');return;}
+    const message=`የጉዞ ደረሰኝ\nመነሻ: ${$('pickupName').value||'---'}\nመድረሻ: ${$('dropName').value||'---'}\nርቀት: ${state.km.toFixed(2)} KM\nጊዜ: ${$('elapsed').textContent}\nጠቅላላ ክፍያ: ${money(fare())} ብር`;
+    location.href='sms:'+encodeURIComponent(phone)+'?body='+encodeURIComponent(message);
+  });
+  function history(){try{return JSON.parse(localStorage.getItem('rideHistory')||'[]')}catch(e){return[]}}
+  function renderHistory(){
+    const items=history();
+    $('historyList').innerHTML=items.length?items.map(x=>`<div class="history-row"><div class="d-flex justify-content-between gap-2"><strong>${escapeHtml(x.pickup)} → ${escapeHtml(x.drop)}</strong><strong>${money(x.fare)} ብር</strong></div><div class="text-secondary">${escapeHtml(x.date)} • ${x.km.toFixed(2)} KM • ${x.time}</div></div>`).join(''):'ገና የተቀመጠ ጉዞ የለም።';
+  }
+  function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  $('saveRide').addEventListener('click',()=>{
+    if(state.saved){alert('ይህ ጉዞ አስቀድሞ ተቀምጧል።');return;}
+    const items=history();
+    items.unshift({pickup:$('pickupName').value||'---',drop:$('dropName').value||'---',km:state.km,fare:fare(),time:$('elapsed').textContent,date:new Date().toLocaleString()});
+    localStorage.setItem('rideHistory',JSON.stringify(items.slice(0,100)));state.saved=true;renderHistory();alert('ጉዞው ተቀምጧል።');
+  });
+  $('clearHistory').addEventListener('click',()=>{if(confirm('ሁሉንም የጉዞ ታሪክ ማጥፋት ይፈልጋሉ?')){localStorage.removeItem('rideHistory');renderHistory();}});
+  const savedRates=localStorage.getItem('rideRates');
+  if(savedRates){try{const r=JSON.parse(savedRates);$('baseFare').value=r.base??50;$('perKm').value=r.km??20;$('perMinute').value=r.minute??0;}catch(e){}}
+  update();renderHistory();
+})();
+  // Register the service worker so the app shell can be opened again offline.
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js')
+        .catch(err => console.warn('Service worker registration failed:', err));
+    });
+  }
+</script>
+</body>
+</html>
